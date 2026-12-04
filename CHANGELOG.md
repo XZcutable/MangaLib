@@ -7,6 +7,8 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+## 1.12.2 (2026-12-03)
+
 ### Reading
 
 - The video control bar fades out after 3 seconds without moving the mouse (or tapping) and comes back as soon as you do. It stays while the video is paused or the pointer is over it.
