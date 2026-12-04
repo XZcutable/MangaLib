@@ -5,7 +5,9 @@ description = "Host and view your Manga locally"
 license = { text = "CC-BY-NC-SA-4.0" }
 requires-python = ">=3.11"
 dependencies = [
-    "flask", "Flask-SQLAlchemy", "Flask-Cors", "PyMuPDF", "waitress"
+    "flask", "Flask-SQLAlchemy", "Flask-Cors", "PyMuPDF", "waitress",
+    # Frames of video pages, for covers (server/covers.py). Covers still work without it, minus video ones.
+    "av",
 ]
 
 [project.scripts]

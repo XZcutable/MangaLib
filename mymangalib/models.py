@@ -312,6 +312,8 @@ class Manga(Model):
     scan_interval:Mapped[Optional[int]] = mapped_column(default=None, nullable=True)
     # When the schedule last checked this series on its own (ISO time)
     last_scanned:Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
+    # The cover an admin chose (JSON, server/covers.py). None: the first image page (or a video frame).
+    cover:Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
 
     new = False
     

@@ -26,7 +26,15 @@ import { useReadingDirection } from "../hooks/useReadingDirection"
 import { useAuth } from "../context/AuthContext"
 import { useServerFeatures } from "../lib/features"
 import * as offline from "../lib/offline"
-import { FIT_MODES, STRIP_ASPECT, fitPageSize, getFitMode, setFitMode } from "../lib/pageFit"
+import {
+  FIT_MODES,
+  STRIP_ASPECT,
+  fitPageSize,
+  getFitMode,
+  getVideoFitMode,
+  setFitMode,
+  setVideoFitMode,
+} from "../lib/pageFit"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -119,11 +127,9 @@ export function Reader() {
     modeSetting === "vertical" ||
     (modeSetting === "auto" && (hint?.mode === "vertical" || (hint !== null && hint.mode === null && detected === true)))
   const stripRef = useRef(null)
-  const [fitMode, setFitModeState] = useState(getFitMode)
-  const chooseFitMode = (mode) => {
-    setFitMode(mode)
-    setFitModeState(mode)
-  }
+  // Image and video pages each have their own page size (videos default to Fit height)
+  const [imageFitMode, setImageFitMode] = useState(getFitMode)
+  const [videoFitMode, setVideoFitModeState] = useState(getVideoFitMode)
   const touchStart = useRef(null)
   const scrollRef = useRef(null)
   const [viewport, setViewport] = useState(null) // size of the page area
@@ -180,9 +186,24 @@ export function Reader() {
 
   const loaded = chapter && chapter.manga_id === mangaId && chapter.number === chapterNumber
   const page = loaded ? chapter.pages.find((p) => p.number === pageNumber) : null
+  const onVideo = isVideoPage(page)
+  const fitMode = onVideo ? videoFitMode : imageFitMode
+  // The page size menu changes the choice for the kind of page being shown
+  const chooseFitMode = (mode) => {
+    if (onVideo) {
+      setVideoFitMode(mode)
+      setVideoFitModeState(mode)
+    } else {
+      setFitMode(mode)
+      setImageFitMode(mode)
+    }
+  }
+  // A chapter of only videos has nothing to measure, so auto mode reads it as single pages
+  const chapterHasImages = loaded && chapter.pages.some((p) => !isVideoPage(p))
 
   // Auto mode without a hint: measure the first pages once per series and remember the answer
-  const needsDetection = modeSetting === "auto" && hint !== null && hint.mode === null && detected === null
+  const needsDetection =
+    modeSetting === "auto" && hint !== null && hint.mode === null && detected === null && (!loaded || chapterHasImages)
   useEffect(() => {
     if (!needsDetection || !loaded) return
     let cancelled = false
@@ -488,8 +509,8 @@ export function Reader() {
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger
               className={`${iconButton} flex items-center gap-1.5 text-xs focus:outline-none`}
-              aria-label={`Page size: ${fitModeLabel}`}
-              title="Page size"
+              aria-label={`${onVideo ? "Video size" : "Page size"}: ${fitModeLabel}`}
+              title={onVideo ? "Size of video pages" : "Page size"}
             >
               <Maximize2 className="bounce-icon w-4 h-4" />
               <span className="hidden sm:inline">{fitModeLabel}</span>

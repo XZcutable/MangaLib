@@ -30,6 +30,16 @@ export function setFitMode(mode) {
   setLocal("readerPageFit", mode)
 }
 
+// Video pages have their own choice, Fit height unless the reader picks another while on a video
+export function getVideoFitMode() {
+  const saved = getLocal("readerVideoFit", null)
+  return IDS.includes(saved) ? saved : "height"
+}
+
+export function setVideoFitMode(mode) {
+  setLocal("readerVideoFit", mode)
+}
+
 // Display size (CSS px) of a page of `natural` size in an area of `area` size
 export function fitPageSize(mode, natural, area) {
   const { width: naturalWidth, height: naturalHeight } = natural

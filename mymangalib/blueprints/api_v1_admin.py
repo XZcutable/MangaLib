@@ -14,11 +14,11 @@ from ..database import db
 from ..enum import Access
 from ..models import ContentTag, Manga, MetadataSuggestion, User, UserChapterData, UserMangaData
 from ..server import scanner, library_paths, move, tokens, server_settings, jobs, repack, updater, disposal, invites
-from ..server import scan_schedule
+from ..server import scan_schedule, covers
 from ..server import metadata as series_metadata
 from ..server import feedback
 from .api import valid_tag_pattern
-from .api_v1 import (account_json, bp, feedback_detail, get_manga_or_404, json_body, optional_bool,
+from .api_v1 import (account_json, bp, cover_url, feedback_detail, get_manga_or_404, json_body, optional_bool,
                      thumbnail_cache_dir)
 
 def normalize_path(path: str) -> str:
@@ -231,6 +231,49 @@ def edit_manga(manga_id: int):
 
 # --- Metadata suggestions (admin) ---
 
+# --- Covers (admin) ---
+
+def cover_response(manga: Manga) -> dict:
+    return {"cover": covers.as_json(manga), "cover_url": cover_url(manga.id, manga.cover)}
+
+@bp.route("/manga/<int:manga_id>/cover", methods=["PUT"])
+@api_access(Access.ADMIN)
+def choose_cover(manga_id: int):
+    """{"chapter": 1, "page": 3} makes that page the cover. For a video page, "time" (seconds) picks the frame."""
+    manga = get_manga_or_404(manga_id)
+    body = json_body()
+    chapter, page, at = body.get("chapter"), body.get("page"), body.get("time")
+    whole = lambda value: isinstance(value, int) and not isinstance(value, bool)
+    if not whole(chapter) or not whole(page):
+        return api_error(400, "bad_request", "chapter and page must be numbers")
+    if at is not None and (isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0):
+        return api_error(400, "bad_request", "time must be a number of seconds")
+    error = covers.choose_page(manga, chapter, page, at)
+    if error:
+        return api_error(400, "cant_use_page", error)
+    return cover_response(manga)
+
+@bp.route("/manga/<int:manga_id>/cover", methods=["POST"])
+@api_access(Access.ADMIN)
+def upload_cover(manga_id: int):
+    """Multipart with the image in "image" (PNG, JPEG or WebP, up to 10 MB)."""
+    manga = get_manga_or_404(manga_id)
+    image = request.files.get("image")
+    if image is None:
+        return api_error(400, "bad_request", "Send the image as multipart form data, in \"image\"")
+    error = covers.upload(manga, image.read(covers.MAX_UPLOAD_BYTES + 1))
+    if error:
+        return api_error(400, "bad_image", error)
+    return cover_response(manga)
+
+@bp.route("/manga/<int:manga_id>/cover", methods=["DELETE"])
+@api_access(Access.ADMIN)
+def reset_cover(manga_id: int):
+    """Back to the first image page (or a frame of the first video)."""
+    manga = get_manga_or_404(manga_id)
+    covers.reset(manga)
+    return cover_response(manga)
+
 @bp.route("/admin/metadata/suggestions")
 @api_access(Access.ADMIN)
 def list_suggestions():
@@ -319,13 +362,10 @@ def delete_manga(manga_id: int):
     db.session.query(UserChapterData).filter(UserChapterData.manga_id == manga.id).delete()
     db.session.query(MetadataSuggestion).filter(MetadataSuggestion.manga_id == manga.id).delete()
     feedback.forget_manga(manga.id)
+    covers.forget(manga, thumbnail_cache_dir())
     db.session.delete(manga)
     db.session.commit()
     db.Manga.update_manga_count()
-    try:
-        os.remove(os.path.join(thumbnail_cache_dir(), f"{manga_id}.jpg"))
-    except OSError:
-        pass
     return {"success": True}
 
 @bp.route("/manga/<int:manga_id>/rescan", methods=["POST"])

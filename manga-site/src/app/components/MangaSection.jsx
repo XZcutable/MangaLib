@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { MangaCard } from "./MangaCard"
 import { StatusMessage } from "./StatusMessage"
 import { useTheme } from "../context/ThemeContext"
 
 // A titled grid of manga. Pass `list` (from useMangaList) to get loading, errors,
-// an empty message and, with `infinite`, more results as you scroll.
+// an empty message and, with `infinite`, more results as you scroll. `maxRows` shows only as many cards
+// as fit in that many rows, however many columns the grid has.
 export function MangaSection({
   title,
   description,
@@ -18,10 +19,24 @@ export function MangaSection({
   emptyPose = "reading",
   seeAllPath,
   hideWhenEmpty = false,
+  maxRows,
 }) {
   const { theme } = useTheme()
-  const items = manga ?? list?.items ?? []
+  const allItems = manga ?? list?.items ?? []
   const sentinelRef = useRef(null)
+  const gridRef = useRef(null)
+  const [columns, setColumns] = useState(null)
+
+  // The column count changes with the room the grid has (container queries), so read it from the grid
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!maxRows || !grid) return
+    const measure = () => setColumns(getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length)
+    const observer = new ResizeObserver(measure)
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [maxRows, allItems.length > 0 || !!list?.loading])
+  const items = maxRows && columns ? allItems.slice(0, maxRows * columns) : allItems
 
   useEffect(() => {
     if (!infinite || !list?.hasMore || !sentinelRef.current) return
@@ -70,7 +85,7 @@ export function MangaSection({
       ) : (
         // Columns follow the room the grid has (a scene can narrow the page), not the screen width
         <div className="@container">
-          <div className="grid grid-cols-2 @lg:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 gap-4 sm:gap-6">
+          <div ref={gridRef} className="grid grid-cols-2 @lg:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 gap-4 sm:gap-6">
             {items.map((item) => (
               <MangaCard
                 key={item.id}
@@ -80,7 +95,7 @@ export function MangaSection({
               />
             ))}
             {list?.loading &&
-              Array.from({ length: items.length ? 5 : 10 }, (_, index) => (
+              Array.from({ length: Math.min(items.length ? 5 : 10, maxRows && columns ? maxRows * columns : Infinity) }, (_, index) => (
                 <div key={`loading-${index}`} className="animate-pulse">
                   <div
                     className={`aspect-[2/3] rounded-lg mb-3 ${

@@ -159,6 +159,14 @@ export const api = {
   deleteTag: (tag) => request(`/tags/${encodeURIComponent(tag)}`, { method: "DELETE" }),
   setMangaTags: (id, tags) => request(`/manga/${id}/tags`, { method: "PUT", body: { tags } }),
   editManga: (id, changes) => request(`/manga/${id}`, { method: "PATCH", body: changes }),
+  // Covers (API version 10): a page ({ chapter, page }, plus time in seconds for a video), an upload, or the default
+  setCover: (id, choice) => request(`/manga/${id}/cover`, { method: "PUT", body: choice }),
+  uploadCover: (id, file) => {
+    const form = new FormData()
+    form.append("image", file, file.name || "cover")
+    return request(`/manga/${id}/cover`, { method: "POST", body: form })
+  },
+  resetCover: (id) => request(`/manga/${id}/cover`, { method: "DELETE" }),
   suggestions: () => request("/admin/metadata/suggestions"),
   reviewSuggestion: (id, approve) =>
     request(`/admin/metadata/suggestions/${id}/${approve ? "approve" : "reject"}`, { method: "POST" }),

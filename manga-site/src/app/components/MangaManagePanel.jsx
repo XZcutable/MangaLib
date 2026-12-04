@@ -3,9 +3,10 @@ import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { useAuth } from "../context/AuthContext"
 import { useStyles } from "../hooks/useStyles"
-import { api } from "../lib/api"
+import { api, imageUrl } from "../lib/api"
 import { useServerFeatures } from "../lib/features"
 import { waitForJob } from "../lib/metadata"
+import { CoverPicker } from "./CoverPicker"
 import { NOT_RUNNING_NOTE, intervalOptions, scheduleSummary } from "../lib/scanSchedule"
 
 // Admin tools on the manga page: rename and tags. The owner also gets rescan, moving, converting and remove.
@@ -21,6 +22,7 @@ export function MangaManagePanel({ manga, onChanged }) {
   const features = useServerFeatures()
   const [folders, setFolders] = useState(null) // library folders, for moving the series
   const [target, setTarget] = useState("")
+  const [pickingCover, setPickingCover] = useState(false)
 
   useEffect(() => {
     api.tags().then(({ tags }) => setAllTags(tags)).catch(() => setAllTags([]))
@@ -207,6 +209,34 @@ export function MangaManagePanel({ manga, onChanged }) {
             Save tags
           </button>
         </div>
+
+        {features.coverPicker && manga.cover && (
+          <div className="space-y-3">
+            <h3 className={s.subheading}>Cover</h3>
+            <div className="flex items-center gap-4">
+              <img
+                src={imageUrl(manga.cover_url)}
+                alt=""
+                className={`w-16 aspect-[2/3] object-cover rounded-md ${s.dark ? "bg-gray-800" : "bg-gray-200"}`}
+              />
+              <div className="space-y-2">
+                <p className={`text-sm ${s.muted}`}>
+                  {manga.cover.kind === "upload"
+                    ? "An uploaded image."
+                    : manga.cover.kind === "page"
+                      ? "A page you chose."
+                      : "The first page (or a frame of the first video)."}
+                </p>
+                <button className={s.button} disabled={busy} onClick={() => setPickingCover(true)}>
+                  Change cover…
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {pickingCover && (
+          <CoverPicker manga={manga} onClose={() => setPickingCover(false)} onSaved={onChanged} />
+        )}
 
         {user?.is_owner && (
           <div className="space-y-3">

@@ -16,7 +16,7 @@ def manga_id_by_title(client, auth, title):
 
 def test_server_info_is_public_and_reports_setup(client):
     info = client.get("/api/v1/server/info").get_json()
-    assert info["api_version"] == 9
+    assert info["api_version"] == 10
     assert info["needs_setup"] is True
     assert info["registration_open"] is True
 
@@ -108,7 +108,8 @@ def test_list_shape_and_paging(client, auth):
     item = body["items"][0]
     assert item["title"] == "Alpha"
     assert item["total_chapters"] == 2
-    assert item["cover_url"] == f"/api/v1/manga/{item['id']}/cover"
+    # ?v= changes when an admin picks another cover, because covers are cached for days
+    assert item["cover_url"].startswith(f"/api/v1/manga/{item['id']}/cover?v=")
     assert item["progress"] == 0.0
 
     body = client.get("/api/v1/manga?list=all&limit=1&offset=1", headers=auth).get_json()
@@ -419,3 +420,21 @@ def test_old_register_page_creates_owner(client):
     response = client.post("/register", data={"username": "boss", "password": PASSWORD})
     assert response.status_code == 302
     assert client.post("/login", data={"username": "boss", "password": PASSWORD}).status_code == 302
+
+def test_reading_list_leaves_out_finished_series(client, auth):
+    alpha = manga_id_by_title(client, auth, "Alpha")
+    beta = manga_id_by_title(client, auth, "Beta")
+    reading = lambda: [item["id"] for item in client.get("/api/v1/manga?list=reading", headers=auth).get_json()["items"]]
+    client.put(f"/api/v1/manga/{alpha}/progress", headers=auth, json={"chapter": 1, "page": 2})
+    client.put(f"/api/v1/manga/{beta}/progress", headers=auth, json={"chapter": 1, "page": 1})
+    assert reading() == [beta, alpha]  # Most recently read first
+
+    # Finishing Alpha takes it off "reading", but it stays in the history
+    client.put(f"/api/v1/manga/{alpha}/progress", headers=auth, json={"chapter": 2, "page": 3})
+    assert reading() == [beta]
+    history = client.get("/api/v1/manga?list=history", headers=auth).get_json()["items"]
+    assert alpha in [item["id"] for item in history]
+
+    # Marking it unread brings it back
+    client.put(f"/api/v1/manga/{alpha}/state", headers=auth, json={"is_read": False})
+    assert alpha in reading()

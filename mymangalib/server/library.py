@@ -14,8 +14,9 @@ from .search import create_search_query
 # manga without a year last. History, favorites and queued default to most recent first.
 # "random" ignores sort and paging gives a new shuffle each time. "unread" is everything the user hasn't finished.
 # "rated": rated manga only, highest average score first.
-LISTS = ("all", "updated", "newest", "history", "favorites", "queued", "unread", "random", "rated")
-DEFAULT_SORT = {"all": "asc", "updated": "desc", "newest": "desc", "history": "desc", "favorites": "desc", "queued": "desc", "unread": "asc", "random": "asc", "rated": "desc"}
+# "reading": the history without finished series (the home page's "Jump back in").
+LISTS = ("all", "updated", "newest", "history", "reading", "favorites", "queued", "unread", "random", "rated")
+DEFAULT_SORT = {"all": "asc", "updated": "desc", "newest": "desc", "history": "desc", "reading": "desc", "favorites": "desc", "queued": "desc", "unread": "asc", "random": "asc", "rated": "desc"}
 
 RATING_MIN, RATING_MAX = 1, 10
 
@@ -59,6 +60,9 @@ def list_query(list_name: str, user_id: int, sort: Optional[str] = None) -> Sele
         )
     elif list_name == "history":
         return QUERY_HISTORY(user_id, sort)
+    elif list_name == "reading":
+        # QUERY_HISTORY already joins the user's UserMangaData row
+        return QUERY_HISTORY(user_id, sort).where((UserMangaData.is_read == None) | (~UserMangaData.is_read))
     elif list_name == "favorites":
         return QUERY_FAVORITES(user_id, sort)
     else:
@@ -119,9 +123,10 @@ def reading_state(user_id: int, manga_ids: list[int]) -> dict[int, dict]:
     ).all())
 
     details = {
-        manga_id: (release_year, last_updated or date_uploaded)
-        for manga_id, release_year, last_updated, date_uploaded in db.session.execute(
-            select(Manga.id, Manga.release_year, Manga.last_updated, Manga.date_uploaded).where(Manga.id.in_(manga_ids))
+        manga_id: (release_year, last_updated or date_uploaded, cover)
+        for manga_id, release_year, last_updated, date_uploaded, cover in db.session.execute(
+            select(Manga.id, Manga.release_year, Manga.last_updated, Manga.date_uploaded, Manga.cover)
+            .where(Manga.id.in_(manga_ids))
         ).all()
     }
 
@@ -130,8 +135,9 @@ def reading_state(user_id: int, manga_ids: list[int]) -> dict[int, dict]:
     states = {
         manga_id: {
             "total_chapters": chapter_counts.get(manga_id, 0),
-            "release_year": details.get(manga_id, (None, None))[0],
-            "last_updated": details.get(manga_id, (None, None))[1],
+            "release_year": details.get(manga_id, (None, None, None))[0],
+            "last_updated": details.get(manga_id, (None, None, None))[1],
+            "cover": details.get(manga_id, (None, None, None))[2],  # The admin's choice, for the cover URL
             "rating": ratings.get(manga_id, EMPTY_RATING),
             "user": None,
         }

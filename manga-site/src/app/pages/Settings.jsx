@@ -259,7 +259,7 @@ export function Settings() {
           <div className="py-3">
             <p className={s.text}>Page size</p>
             <p className={`text-sm mt-0.5 mb-3 ${s.muted}`}>
-              How single pages fit the screen. Webtoons in vertical scroll always fill the width.
+              How single pages fit the screen. Webtoons in vertical scroll always fill the width. Video pages fit the height unless you pick another size in the reader while one is showing.
             </p>
             <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Page size">
               {FIT_MODES.map((option) => {

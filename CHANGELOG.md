@@ -7,6 +7,22 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+### Home page
+
+- New order: **Your next read** first, then **Discover**, **Jump back in** (only when you have series in progress) and **Top rated** last.
+- **Jump back in** only shows series you haven't finished, in up to two rows. Finished series are still in your reading history.
+- **Top rated** shows one row.
+
+### Video pages
+
+- Chapters made only of videos now open; before, the reader stayed on "Loading…".
+- Video pages fit the height of the screen by default. Pick another size from the reader's size menu while a video is showing; image pages keep their own size.
+- A series made only of videos now gets a frame of its first video as its cover, instead of a blank one.
+
+### Covers
+
+- **Choose a series' cover.** Admins can pick any page, pick a frame of a video page, or upload an image (PNG, JPEG or WebP): open the series, then Manage → Cover → Change cover. "Use the default" goes back to the first page.
+
 ## 1.11.0 (2026-12-03)
 
 ### Reading

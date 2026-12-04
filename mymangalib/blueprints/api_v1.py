@@ -16,7 +16,7 @@ from ..auth import (API_V1_PREFIX, INVITE_MESSAGES, api_access, api_error, check
 from ..database import db
 from ..enum import Access
 from ..models import Manga, ContentTag, User
-from ..server import library, server_settings, tokens, thumbnails, jobs, repack, updater, invites, languages, scan_schedule
+from ..server import library, server_settings, tokens, jobs, repack, updater, invites, languages, scan_schedule, covers
 from ..server import metadata as series_metadata
 from ..server import feedback, logbuffer
 from . import manga as manga_views
@@ -37,7 +37,9 @@ bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
 # 9: video pages (kind in chapter pages), the user's reading direction (reading_direction in /auth/me,
 #    PUT /auth/preferences), scheduled scans (scan_interval in /server/config, scan_schedule in /library and
 #    /manga/<id>, PUT /manga/<id>/scan-schedule), crunch_blocked in /manga/<id>.
-API_VERSION = 9
+# 10: the "reading" list (history without finished series), choosing a cover (PUT/POST/DELETE /manga/<id>/cover,
+#     cover in /manga/<id>), cover URLs with ?v=.
+API_VERSION = 10
 IMAGE_MAX_AGE = 10*24*60*60
 MAX_BATCH_SIZE = 100
 DEFAULT_CORS_ORIGINS = [
@@ -100,8 +102,9 @@ def api_path(endpoint: str, **values) -> str:
     path = url_for(endpoint, **values)
     return path[len(request.script_root):] if request.script_root and path.startswith(request.script_root) else path
 
-def cover_url(manga_id: int) -> str:
-    return api_path("api_v1.cover", manga_id=manga_id)
+def cover_url(manga_id: int, cover: str | None = None) -> str:
+    """`cover` is Manga.cover: the ?v= changes with it, because covers are cached for days."""
+    return api_path("api_v1.cover", manga_id=manga_id, v=covers.version(cover))
 
 def page_image_url(manga_id: int, chapter_number: int, page_number: int, chapter_path: str) -> str:
     """Images are cached by URL for days. A crunch, unpack or move can give a chapter number to different
@@ -119,7 +122,7 @@ def paged_response(query, offset: int, limit: int) -> dict:
         items.append({
             "id": row["id"],
             "title": row["title"],
-            "cover_url": cover_url(row["id"]),
+            "cover_url": cover_url(row["id"], state.get("cover")),
             "total_chapters": state.get("total_chapters", 0),
             "release_year": state.get("release_year"),
             "last_updated": state.get("last_updated"),
@@ -342,7 +345,9 @@ def manga_info(manga_id: int):
 
     return {
         **manga.toJson(),
-        "cover_url": cover_url(manga.id),
+        "cover_url": cover_url(manga.id, manga.cover),
+        # How the cover was chosen (kind "default", "page" or "upload"), for the admins' cover picker
+        "cover": covers.as_json(manga),
         "tags": sorted((tag.toJson() for tag in manga.manga_metadata.tags), key=lambda tag: tag["tag"]),
         "chapters": [
             {
@@ -506,15 +511,14 @@ def cover(manga_id: int):
     if manga_views.HIDE_MANGA or not manga.chapters:
         return manga_views.IMAGE_404()
 
-    cover_page = thumbnails.cover_page(manga)  # The first image; a video can't be a cover
-    if cover_page is None:
+    source = covers.resolve(manga)
+    if source is None:
         return manga_views.IMAGE_404()
     if request.args.get("full") not in ("1", "true"):
-        thumbnail = thumbnails.cover_thumbnail_path(manga, cover_page, thumbnail_cache_dir())
+        thumbnail = covers.thumbnail_path(manga, source, thumbnail_cache_dir())
         if thumbnail is not None:
             return send_file(thumbnail, mimetype="image/jpeg", max_age=IMAGE_MAX_AGE)
-
-    return manga_views.image(manga_id=manga.id, chapter_number=cover_page.chapter_number, page_number=cover_page.number)
+    return manga_views.send_cover(source)
 
 @bp.route("/manga/<int:manga_id>/chapters/<int:chapter_number>/pages/<int:page_number>/image")
 @api_access()

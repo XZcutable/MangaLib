@@ -8,7 +8,7 @@ from ..database import db
 from ..auth import get_role_context
 from ..constants import VAR, HTML, ROUTE, ENDPOINT
 from ..queries import QUERY_FAVORITES, QUERY_HISTORY, QUERY_QUEUE
-from ..server import thumbnails
+from ..server import covers
 
 from sqlalchemy import func, select, exc
 
@@ -182,7 +182,8 @@ def image(manga_id=None, page_number=None, chapter_number=1):
 @bp.route('/manga-cover/<int:manga_id>')
 @bp.route('/manga-cover/<int:manga_id>/<int:chapter_number>')
 def cover(manga_id: int, chapter_number: int | None = None):
-    """The first image of the series (or chapter). Page 1 can be a video, which an <img> can't show."""
+    """The series' cover (server/covers.py), or a chapter's first image. Page 1 can be a video, which an <img>
+    can't show; a chapter of only videos shows a frame."""
     manga: Manga | None = db.Manga.fromID(id=manga_id)
     if manga is None:
         return IMAGE_404()
@@ -191,8 +192,20 @@ def cover(manga_id: int, chapter_number: int | None = None):
         chapter = db.Chapter.fromManga(manga=manga, number=chapter_number)
         if chapter is None:
             return IMAGE_404()
-    page = thumbnails.cover_page(manga, chapter)
-    return FETCH_PAGE(page) if page is not None else IMAGE_404()
+    source = covers.resolve(manga) if chapter is None else covers.chapter_source(manga, chapter)
+    return send_cover(source) if source is not None else IMAGE_404()
+
+def send_cover(source) -> "Response":
+    """A full-size cover: an image page through the page route, else a video frame or uploaded image."""
+    if HIDE_MANGA:
+        return IMAGE_404()
+    if source.kind == "image":
+        return FETCH_PAGE(source.page)
+    found = covers.full_image(source)
+    if found is None:
+        return IMAGE_404()
+    data, mimetype = found
+    return send_file(io.BytesIO(data), mimetype=mimetype, max_age=10*24*60*60)
 
 def fetch_page(page: Page):
     if page.chapter.is_archive():

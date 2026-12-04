@@ -19,8 +19,9 @@ manga/                         <- the library folder
 ```
 
 - **Images:** `.jpg`, `.jpeg`, `.png`, `.webp`, `.jfif`, `.gif` (any letter case).
-- **Videos:** `.mp4` files in a chapter folder (or loose in a series folder) are pages too, in name order with the images. They play in the reader, muted at first and looping, like an animated page. Videos inside `.cbz`/`.zip` archives are ignored, and a series with any video pages can't be crunched (see below). A video is never used as a cover.
+- **Videos:** `.mp4` files in a chapter folder (or loose in a series folder) are pages too, in name order with the images. They play in the reader, muted at first and looping, like an animated page. Videos inside `.cbz`/`.zip` archives are ignored, and a series with any video pages can't be crunched (see below). A series made only of videos gets a frame of its first video as its cover.
 - **Series details:** a `ComicInfo.xml` inside the archives (title, summary, year, writer, artist, publisher, genres, reading direction) is read on the first scan. Admins can edit details in the app and users can suggest changes; approved edits are written back into the files.
+- **Covers:** the first image page by default. Admins can choose another page, a frame of a video page, or upload an image from the series' **Manage → Cover**. Uploaded covers are kept next to the database, in `covers-custom` (or `COVER_PATH`).
 - **Release years** are read from file and folder names that include a year when there's no `ComicInfo.xml`.
 
 ## Adding manga
