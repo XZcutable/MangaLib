@@ -258,6 +258,8 @@ export function localChapter(mangaId, number, { offlineOnly = false } = {}) {
     number: index + 1,
     image_url: null,
     local_url: fileUrl(mangaId, number, name),
+    // Files are saved as <page>.<type>; video pages as .mp4
+    kind: /\.mp4$/i.test(name) ? "video" : "image",
   }))
   return chapter
 }

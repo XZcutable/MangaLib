@@ -7,6 +7,17 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+### Reading
+
+- **Video pages.** `.mp4` files in a chapter folder now show up as pages and play in the reader, looping and muted at first. Buttons under the video play, pause and turn the sound on; in vertical scroll they have their own controls. They also work in downloaded chapters and in the classic reader.
+- **One reading direction for everything.** Right-to-left is now a setting on your account, so it follows you to every device. The direction button in the reader changes it for every series (it used to change one series only). If you'd turned on right-to-left on this device before, it's kept.
+
+### Library
+
+- **Scan on a schedule.** Owners can have the server look for new series and chapters automatically, from every 15 minutes to once a day (Settings → Library → Scan automatically). An ongoing series can be checked more often from its Manage panel.
+- Series with video pages can't be crunched, since videos have to stay as files to play. Their Manage panel says why, and "Crunch all series" lists them as skipped.
+- A series whose first page is a video uses its first image as the cover.
+
 ## 1.10.1 (2026-11-18)
 
 ### Fixes

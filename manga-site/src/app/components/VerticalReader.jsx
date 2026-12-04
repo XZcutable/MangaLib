@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { PageVideo, isVideoPage } from "./PageVideo"
 
 // Height/width used for pages that haven't loaded yet, until real pages give a better guess
 const DEFAULT_ASPECT = 1.5
@@ -7,7 +8,7 @@ const DEFAULT_ASPECT = 1.5
 // The page crossing the middle of the screen is the current one; it's reported with onPageChange.
 // Scrolling past the end of the chapter (through the "keep scrolling" area) opens the next one.
 export const VerticalReader = forwardRef(function VerticalReader(
-  { chapter, pageNumber, pageUrl, onPageChange, onFinished, onTap, nextChapterLabel },
+  { chapter, pageNumber, pageUrl, onPageChange, onFinished, onTap, nextChapterLabel, videoMuted, onVideoMutedChange },
   ref,
 ) {
   const scrollRef = useRef(null)
@@ -90,13 +91,34 @@ export const VerticalReader = forwardRef(function VerticalReader(
       <div className="mx-auto w-full max-w-3xl">
         {chapter.pages.map((page) => {
           const aspect = aspects[page.number]
+          const setRef = (element) => {
+            if (element) pageRefs.current.set(page.number, element)
+            else pageRefs.current.delete(page.number)
+          }
+          const placeholder = aspect ? undefined : { aspectRatio: `1 / ${typicalAspect}`, background: "#111" }
+          if (isVideoPage(page))
+            return (
+              // Video pages play while on screen and have their own controls; tapping them doesn't
+              // show or hide the reader's bars
+              <PageVideo
+                key={page.number}
+                ref={setRef}
+                data-page={page.number}
+                src={pageUrl(page)}
+                muted={videoMuted}
+                onMutedChange={onVideoMutedChange}
+                controls
+                onClick={(event) => event.stopPropagation()}
+                onSize={({ width, height }) => setAspects((previous) => ({ ...previous, [page.number]: height / width }))}
+                aria-label={`Page ${page.number} (video)`}
+                className="block w-full h-auto"
+                style={placeholder}
+              />
+            )
           return (
             <img
               key={page.number}
-              ref={(element) => {
-                if (element) pageRefs.current.set(page.number, element)
-                else pageRefs.current.delete(page.number)
-              }}
+              ref={setRef}
               data-page={page.number}
               src={pageUrl(page)}
               alt={`Page ${page.number}`}
@@ -109,7 +131,7 @@ export const VerticalReader = forwardRef(function VerticalReader(
                   setAspects((previous) => ({ ...previous, [page.number]: naturalHeight / naturalWidth }))
               }}
               className="block w-full h-auto"
-              style={aspect ? undefined : { aspectRatio: `1 / ${typicalAspect}`, background: "#111" }}
+              style={placeholder}
             />
           )
         })}

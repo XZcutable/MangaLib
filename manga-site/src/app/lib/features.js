@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext"
 // What the connected server supports, from GET /server/info "api_version". An older server is
 // missing newer routes, so the app hides those features instead of showing errors.
 // While the version isn't known (offline, still loading) everything is assumed to work.
-export const APP_API_VERSION = 8
+export const APP_API_VERSION = 9
 
 export function useServerFeatures() {
   const { serverInfo } = useAuth()
@@ -28,5 +28,7 @@ export function useServerFeatures() {
     searchSyntax: !known || version >= 7,
     // 8: sending feedback (bugs, ideas, content requests) and the inbox in Settings
     feedback: !known || version >= 8,
+    // 9: scheduled scans (the library's interval and each series' own)
+    scanSchedule: !known || version >= 9,
   }
 }

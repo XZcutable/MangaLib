@@ -16,9 +16,19 @@
         <!-- Need DIV for mouse events -->
         <div id="page-zone" class="page-zone fill-height">
             <i id="load-icon" class="fa-solid fa-spinner load-spin"></i>
+            {% if page.is_video %}
+            <!-- A video page plays on its own, muted; clicking the middle turns the sound on or off -->
+            <video id="page-image" class="no-hover fill-height w3-image w3-hide" src="{{ url_for('manga.image', manga_id=manga.id, chapter_number=chapter.number, page_number=page.number) }}" autoplay muted loop playsinline></video>
+            {% else %}
             <img id="page-image" class="no-hover fill-height w3-image w3-hide" src="{{ url_for('manga.image', manga_id=manga.id, chapter_number=chapter.number, page_number=page.number) }}" alt="Page">
+            {% endif %}
             <i id="load-icon" class="fa-solid fa-spinner load-spin"></i>
+            {% if page.is_video %}
+            <!-- A video page plays on its own, muted; clicking the middle turns the sound on or off -->
+            <video id="page-image" class="no-hover fill-height w3-image w3-hide" src="{{ url_for('manga.image', manga_id=manga.id, chapter_number=chapter.number, page_number=page.number) }}" autoplay muted loop playsinline></video>
+            {% else %}
             <img id="page-image" class="no-hover fill-height w3-image w3-hide" src="{{ url_for('manga.image', manga_id=manga.id, chapter_number=chapter.number, page_number=page.number) }}" alt="Page">
+            {% endif %}
         </div>
     </div>
 </div>

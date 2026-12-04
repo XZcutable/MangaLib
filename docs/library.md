@@ -19,6 +19,7 @@ manga/                         <- the library folder
 ```
 
 - **Images:** `.jpg`, `.jpeg`, `.png`, `.webp`, `.jfif`, `.gif` (any letter case).
+- **Videos:** `.mp4` files in a chapter folder (or loose in a series folder) are pages too, in name order with the images. They play in the reader, muted at first and looping, like an animated page. Videos inside `.cbz`/`.zip` archives are ignored, and a series with any video pages can't be crunched (see below). A video is never used as a cover.
 - **Series details:** a `ComicInfo.xml` inside the archives (title, summary, year, writer, artist, publisher, genres, reading direction) is read on the first scan. Admins can edit details in the app and users can suggest changes; approved edits are written back into the files.
 - **Release years** are read from file and folder names that include a year when there's no `ComicInfo.xml`.
 
@@ -26,6 +27,7 @@ manga/                         <- the library folder
 
 - **Docker:** the folder mounted at `/var/manga` is added and scanned on first start.
 - **Later:** copy new series or volumes into the library folder, then **Settings → Library → Scan all** (or the rescan icon next to one folder).
+- **On a schedule:** **Settings → Library → Scan automatically** scans every folder every 15 minutes to once a day (or `SCAN_INTERVAL` minutes in `config.toml`). An ongoing series can also be checked more often on its own: open it, then **Manage → Check for new chapters**. Its clock restarts whenever the whole library is scanned. Scheduled scans run under `mymangalib serve` (the Docker image uses it), not under `flask run`.
 - **Another folder:** **Settings → Library → Add folder**.
 
 A first scan of a big library can take a while. Behind a reverse proxy, raise its timeout (see [reverse-proxy.md](reverse-proxy.md)) so the Scan button doesn't show an error while the scan is still running.
@@ -45,6 +47,7 @@ Folders of loose images take more space and are slower to copy than archives.
 
 - **Crunch** packs a series' image folders into `.cbz` files. Run it from a series' **Manage** section, or for everything with **Settings → Library → Crunch all series…**, which shows what would change before anything happens. It's all-or-nothing per series: the old images are deleted only after the new archives are in place and scanned.
 - **Unpack** does the reverse for one series.
+- **Series with video pages aren't crunched**, not even their image-only chapters: videos can't be played from inside an archive, and other comic readers would skip them. "Crunch all series" lists them as skipped.
 - Reading progress and read marks follow the chapters.
 - On Windows, files that are open elsewhere can't be deleted. The server remembers them and lists them in **Settings → Library** so you can delete them later.
 

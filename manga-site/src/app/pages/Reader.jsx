@@ -9,14 +9,20 @@ import {
   Maximize2,
   MoveLeft,
   MoveRight,
+  Pause,
   Pin,
   PinOff,
+  Play,
   ScrollText,
+  Volume2,
+  VolumeX,
 } from "lucide-react"
 import { api, imageUrl } from "../lib/api"
 import { getLocal, setLocal } from "../lib/storage"
 import { keepScreenOn } from "../lib/native"
 import { VerticalReader } from "../components/VerticalReader"
+import { PageVideo, isVideoPage } from "../components/PageVideo"
+import { useReadingDirection } from "../hooks/useReadingDirection"
 import { useAuth } from "../context/AuthContext"
 import { useServerFeatures } from "../lib/features"
 import * as offline from "../lib/offline"
@@ -92,15 +98,14 @@ export function Reader() {
   const [glow, setGlow] = useState(null) // { side, id } restarts the edge animation each time
   const [dragOffset, setDragOffset] = useState(0)
   const hoverSide = useRef(null)
-  // Direction: this series' own choice, then its details (ComicInfo), then the setting for all series
-  const [seriesDirection, setSeriesDirection] = useState(() => getLocal(`readerDirection:${mangaId}`, null))
-  const [hint, setHint] = useState(null) // { mode, direction } from the server
-  const rightToLeft = (seriesDirection ?? hint?.direction ?? getLocal("readerDirection", "ltr")) === "rtl"
-  const setRightToLeft = (update) => {
-    const value = (typeof update === "function" ? update(rightToLeft) : update) ? "rtl" : "ltr"
-    setLocal(`readerDirection:${mangaId}`, value)
-    setSeriesDirection(value)
-  }
+  // Direction: the user's one setting for every series (changing it here changes it everywhere)
+  const [direction, setDirection] = useReadingDirection()
+  const rightToLeft = direction === "rtl"
+  const [hint, setHint] = useState(null) // { mode, direction } from the server; only the mode is used
+  // Video pages start muted (browsers only autoplay muted videos); turning the sound on lasts while reading
+  const [videoMuted, setVideoMuted] = useState(true)
+  const [videoPlaying, setVideoPlaying] = useState(false)
+  const videoRef = useRef(null)
   // Mode: "auto" uses the series' details, then the shape of its pages
   const [modeSetting, setModeSetting] = useState(() => {
     const saved = getLocal(`readerMode:${mangaId}`, "auto")
@@ -181,7 +186,8 @@ export function Reader() {
   useEffect(() => {
     if (!needsDetection || !loaded) return
     let cancelled = false
-    looksLikeStrip(chapter.pages.slice(0, 3).map(pageSrc)).then((strip) => {
+    const images = chapter.pages.filter((p) => !isVideoPage(p))
+    looksLikeStrip(images.slice(0, 3).map(pageSrc)).then((strip) => {
       if (cancelled || strip === null) return
       setLocal(`readerDetected:${mangaId}`, strip ? "vertical" : "paged")
       setDetected(strip)
@@ -260,8 +266,9 @@ export function Reader() {
 
   useEffect(() => {
     if (!loaded || vertical) return
+    // Videos aren't preloaded: they can be large, and they load as they play
     const upcoming = chapter.pages.filter(
-      (p) => p.number > pageNumber && p.number <= pageNumber + PRELOAD_AHEAD,
+      (p) => p.number > pageNumber && p.number <= pageNumber + PRELOAD_AHEAD && !isVideoPage(p),
     )
     upcoming.forEach((p) => {
       const image = new Image()
@@ -424,6 +431,19 @@ export function Reader() {
     event.preventDefault() // A drag isn't a tap, so the tap handler shouldn't also run
   }
 
+  // m-auto centers a page smaller than the screen and keeps a bigger one scrollable from its start.
+  // Until the page's size is known, CSS gives a close guess.
+  const pageClass = pageSize
+    ? "m-auto shrink-0 max-w-none"
+    : fitMode === "width"
+      ? "m-auto shrink-0 w-full h-auto"
+      : "m-auto max-w-full max-h-full object-contain"
+  const pageStyle = {
+    ...(pageSize && { width: pageSize.width, height: pageSize.height }),
+    transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
+    transition: dragOffset ? "none" : "transform 150ms ease-out",
+  }
+
   const controlsVisible = pinned || showControls
   const pageCount = chapter?.page_count ?? 0
   const iconButton = "bounce-on-hover p-2 rounded-md hover:bg-white/10 shrink-0"
@@ -455,11 +475,11 @@ export function Reader() {
           <span className="hidden sm:inline">{modeLabel}</span>
         </button>
         <button
-          onClick={() => setRightToLeft((value) => !value)}
+          onClick={() => setDirection(rightToLeft ? "ltr" : "rtl")}
           hidden={vertical}
           className={`${iconButton} flex items-center gap-1.5 text-xs`}
           aria-label={rightToLeft ? "Reading right to left" : "Reading left to right"}
-          title="Page direction for this series"
+          title="Page direction for every series (also in Settings → Reading)"
         >
           <ArrowLeftRight className="bounce-icon w-4 h-4" />
           <span className="hidden sm:inline">{rightToLeft ? "Right to left" : "Left to right"}</span>
@@ -599,6 +619,8 @@ export function Reader() {
             chapter={chapter}
             pageNumber={pageNumber}
             pageUrl={pageSrc}
+            videoMuted={videoMuted}
+            onVideoMutedChange={setVideoMuted}
             onPageChange={onStripPage}
             onFinished={chapter.next_chapter != null ? onStripFinished : null}
             nextChapterLabel={
@@ -636,6 +658,19 @@ export function Reader() {
                 Back to manga
               </Link>
             </div>
+          ) : page && !deciding && isVideoPage(page) ? (
+            <PageVideo
+              key={pageSrc(page)}
+              ref={videoRef}
+              src={pageSrc(page)}
+              muted={videoMuted}
+              onMutedChange={setVideoMuted}
+              onPlayingChange={setVideoPlaying}
+              onSize={(size) => setNatural({ url: pageSrc(page), ...size })}
+              aria-label={`Page ${pageNumber} (video)`}
+              className={pageClass}
+              style={pageStyle}
+            />
           ) : page && !deciding ? (
             <img
               key={pageSrc(page)}
@@ -649,26 +684,41 @@ export function Reader() {
                   height: event.currentTarget.naturalHeight,
                 })
               }
-              // m-auto centers a page smaller than the screen and keeps a bigger one scrollable from its start.
-              // Until the image's size is known, CSS gives a close guess.
-              className={
-                pageSize
-                  ? "m-auto shrink-0 max-w-none"
-                  : fitMode === "width"
-                    ? "m-auto shrink-0 w-full h-auto"
-                    : "m-auto max-w-full max-h-full object-contain"
-              }
-              style={{
-                ...(pageSize && { width: pageSize.width, height: pageSize.height }),
-                transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
-                transition: dragOffset ? "none" : "transform 150ms ease-out",
-              }}
+              className={pageClass}
+              style={pageStyle}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-gray-400">Loading…</div>
           )}
         </div>
         {glow && <div key={glow.id} className={`edge-glow edge-glow-${glow.side}`} aria-hidden="true" />}
+        {!vertical && !error && isVideoPage(page) && (
+          // Outside the page area, so these don't count as taps that turn the page
+          <div
+            className="absolute left-1/2 -translate-x-1/2 z-[5] flex gap-2 transition-[bottom] duration-200"
+            style={{ bottom: controlsVisible && !pinned ? "calc(7.5rem + env(safe-area-inset-bottom))" : "1rem" }}
+          >
+            <button
+              onClick={() => {
+                const video = videoRef.current
+                if (video) video.paused ? video.play().catch(() => {}) : video.pause()
+              }}
+              className="p-3 rounded-full bg-black/60 hover:bg-black/80"
+              aria-label={videoPlaying ? "Pause video" : "Play video"}
+              title={videoPlaying ? "Pause" : "Play"}
+            >
+              {videoPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => setVideoMuted((value) => !value)}
+              className="p-3 rounded-full bg-black/60 hover:bg-black/80"
+              aria-label={videoMuted ? "Turn sound on" : "Turn sound off"}
+              title={videoMuted ? "Sound on" : "Sound off"}
+            >
+              {videoMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            </button>
+          </div>
+        )}
         {!pinned && topBar}
         {!pinned && bottomBar}
       </div>

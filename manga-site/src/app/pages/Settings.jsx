@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { useAuth } from "../context/AuthContext"
 import { ACCENTS, PAGE_BACKGROUNDS, useTheme } from "../context/ThemeContext"
 import { useStyles } from "../hooks/useStyles"
+import { useReadingDirection } from "../hooks/useReadingDirection"
 import { api, parseServerDate, serverBase } from "../lib/api"
 import { getLocal, setLocal, isNative } from "../lib/storage"
 import { FIT_MODES, getFitMode, setFitMode } from "../lib/pageFit"
@@ -44,7 +45,7 @@ export function Settings() {
     return () => clearTimeout(timer)
   }, [location.hash])
   const [devices, setDevices] = useState(null)
-  const [rightToLeft, setRightToLeft] = useState(() => getLocal("readerDirection", "ltr") === "rtl")
+  const [direction, setDirection] = useReadingDirection()
   const [alwaysShowControls, setAlwaysShowControls] = useState(
     () => getLocal("readerControls", "tap") === "always",
   )
@@ -242,12 +243,9 @@ export function Settings() {
         <div className={`divide-y ${s.divider}`}>
           <SettingSwitch
             label="Read right to left"
-            description="For Japanese manga: the next page is on the left, and swiping right turns forward. Series can override this from the reader, or from their details."
-            checked={rightToLeft}
-            onChange={(value) => {
-              setLocal("readerDirection", value ? "rtl" : "ltr")
-              setRightToLeft(value)
-            }}
+            description="For Japanese manga: the next page is on the left, and swiping right turns forward. Applies to every series on all your devices; the direction button in the reader changes it too."
+            checked={direction === "rtl"}
+            onChange={(value) => setDirection(value ? "rtl" : "ltr")}
           />
           <SettingSwitch
             label="Always show reader controls"

@@ -25,7 +25,7 @@ def test_crunch_packs_a_folder_and_keeps_other_files(app, client, auth):
     beta = manga_id(client, auth, "Beta")
     client.put(f"/api/v1/manga/{beta}/progress", headers=auth, json={"chapter": 1, "page": 2})
     client.put(f"/api/v1/manga/{beta}/state", headers=auth, json={"rating": 9})
-    assert info(client, auth, beta)["repack"] == {"crunchable": 1, "unpackable": 0, "job": None}
+    assert info(client, auth, beta)["repack"] == {"crunchable": 1, "unpackable": 0, "crunch_blocked": None, "job": None}
 
     response = client.post(f"/api/v1/manga/{beta}/crunch", headers=auth, json={})
     assert response.status_code == 202

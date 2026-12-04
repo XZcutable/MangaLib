@@ -192,6 +192,7 @@ public class OfflineDownloader {
             case "image/webp": return "webp";
             case "image/gif": return "gif";
             case "image/avif": return "avif";
+            case "video/mp4": return "mp4";
             default: return "img";
         }
     }

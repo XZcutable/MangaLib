@@ -6,12 +6,22 @@ from ..models import Manga, Chapter, Page
 
 from datetime import datetime, timezone
 from typing import Final
+from sqlalchemy import func, or_, select
 import os, zipfile, pymupdf
-from ..helpers import sort_paths, release_year_from_names
+from ..helpers import sort_paths, release_year_from_names, VIDEO_TYPES, is_video
 from . import metadata, disposal
 
 SUPPORTED_IMAGE_TYPES: Final[tuple] = ('.jpg', '.jpeg', '.png', '.webp', '.jfif', '.gif')
+# Videos are pages too (an animated page or panel), but only in folder chapters: served from inside an
+# archive they couldn't be seeked. Series that have any can't be crunched (server/repack.py).
+SUPPORTED_VIDEO_TYPES: Final[tuple] = VIDEO_TYPES
+SUPPORTED_PAGE_TYPES: Final[tuple] = SUPPORTED_IMAGE_TYPES + SUPPORTED_VIDEO_TYPES
 SUPPORTED_ARCHIVE_TYPES: Final[tuple] = ('.cbz', '.zip', '.pdf')
+
+def has_videos(manga_id: int) -> bool:
+    """Whether any page of the series is a video."""
+    conditions = [func.lower(Page.file_name).like(f"%{ext}") for ext in SUPPORTED_VIDEO_TYPES]
+    return db.session.scalar(select(Page.number).where(Page.manga_id == manga_id, or_(*conditions)).limit(1)) is not None
 
 
 # Seems like Jinja datetime doesn't preserve the timezone when converting to a string so just skipping the middle man
@@ -128,7 +138,7 @@ def scan_archive_as_manga(archive_path: str, archive_name: str, rescan_exisitng:
 def count_chapter_entries(manga_path: str) -> int:
     """Chapter folders and archives in a manga folder, plus 1 for images loose in the folder itself."""
     entries = len(lsDirs(manga_path)) + len(lsFiles(manga_path, filters=SUPPORTED_ARCHIVE_TYPES) or [])
-    if lsFiles(manga_path, filters=SUPPORTED_IMAGE_TYPES):
+    if lsFiles(manga_path, filters=SUPPORTED_PAGE_TYPES):
         entries += 1
     return entries
 
@@ -171,7 +181,7 @@ def scan_manga(manga_path: str, manga_name: str, rescan_exisitng: bool = False, 
             add_archive_pages(chapter, archive_path=chapter_path, archive_ext=archive_ext)
         else:
             chapter = db.Chapter.create(chapter_path=chapter_path, number=next_chapter_number, title=chapter_name)
-            page_names: list[str] = lsFiles(chapter_path, filters=SUPPORTED_IMAGE_TYPES)
+            page_names: list[str] = lsFiles(chapter_path, filters=SUPPORTED_PAGE_TYPES)
             sort_paths(page_names)
             next_page_number = 1
             for page_name in page_names:
@@ -215,8 +225,11 @@ def rescan_manga(manga: Manga, skip: set[str] | None = None) -> tuple[bool, str 
 
 # archives should be in the root folder to be their own chapter
 # archives in subfolders will be ignored
-def scan_manga_path(path: str, rescan_exisitng: bool = False, updated_manga: list | None = None):
-    """Returns new manga. Existing manga that changed are appended to updated_manga when it's given."""
+def scan_manga_path(path: str, rescan_exisitng: bool = False, updated_manga: list | None = None,
+                    commit_each: bool = False):
+    """Returns new manga. Existing manga that changed are appended to updated_manga when it's given.
+    With commit_each, every series that changed is saved straight away (new ones added to the session), so a
+    background scan never holds SQLite's write lock for longer than one series."""
     print("Scanning:", path)
 
     new_manga: list[Manga] = []
@@ -240,23 +253,35 @@ def scan_manga_path(path: str, rescan_exisitng: bool = False, updated_manga: lis
             new_manga.append(manga)
         elif manga is not None and updated_manga is not None:
             updated_manga.append(manga)
+        if manga is not None and commit_each:
+            if manga.new:
+                db.session.add(manga)
+            db.session.commit()
 
     return new_manga
 
-def scan_library(paths: list[str]) -> dict:
+def scan_library(paths: list[str], commit_each: bool = False) -> dict:
     """Scans library folders for new manga and new chapters, and saves the results.
-    Returns {"added": count, "updated": count}."""
+    commit_each: see scan_manga_path (scheduled scans use it). Returns {"added": count, "updated": count}."""
     added, updated = 0, 0
-    db.session.begin_nested()
+    if not commit_each:
+        db.session.begin_nested()
     for path in paths:
         changed: list[Manga] = []
-        new_manga = scan_manga_path(path, rescan_exisitng=False, updated_manga=changed)
+        new_manga = scan_manga_path(path, rescan_exisitng=False, updated_manga=changed, commit_each=commit_each)
         db.session.add_all(new_manga)
         added += len(new_manga)
         updated += len(changed)
     db.session.commit()
     db.Manga.update_manga_count()
     return {"added": added, "updated": updated}
+
+def scan_series(manga: Manga) -> bool:
+    """Looks for new chapters in one series, the way a library scan does. Returns whether any were added.
+    A series that's a single archive has nothing to add."""
+    if not os.path.isdir(manga.path):
+        return False
+    return scan_manga(manga_path=manga.path, manga_name=os.path.basename(os.path.normpath(manga.path))) is not None
 
 def scan_path(path: str, rescan_exisitng: bool = False):
     if not has_path(path):
@@ -309,5 +334,8 @@ def add_configured_paths(app) -> None:
                 added.append(path)
         if added:
             print(f"Added library folders {added}, scanning them...")
+            from . import scan_schedule
+            started = scan_schedule.now()
             result = scan_library(added)
+            scan_schedule.mark_library_scanned(started)  # Scheduled scans count from this one
             print(f"Scan done: {result['added']} manga added")

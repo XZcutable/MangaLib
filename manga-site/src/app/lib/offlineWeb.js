@@ -26,7 +26,7 @@ const folderPrefix = (folder) => keyFor(folder, "")
 
 function extension(contentType) {
   const type = (contentType || "").toLowerCase().split(";")[0].trim()
-  return { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" }[type] ?? "img"
+  return { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "video/mp4": "mp4" }[type] ?? "img"
 }
 
 async function keysIn(cache, folder) {

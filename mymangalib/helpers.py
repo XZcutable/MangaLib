@@ -1,5 +1,11 @@
 import os, re
 
+# Page files that are videos (server/scanner.py)
+VIDEO_TYPES = ('.mp4',)
+
+def is_video(file_name: str) -> bool:
+    return os.path.splitext(file_name)[1].lower() in VIDEO_TYPES
+
 def validate_string(string: str) -> None:
     if string is None:
         raise ValueError("Invalid None string")

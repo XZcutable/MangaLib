@@ -34,7 +34,7 @@ It's light enough for a Raspberry Pi: it has been run with over 1,000 titles and
 - Your place is saved as you read, on every device.
 
 **Your library**
-- Reads `.cbz`/`.zip` archives, PDFs and folders of images (`.jpg`, `.png`, `.webp`, `.gif`, `.jfif`).
+- Reads `.cbz`/`.zip` archives, PDFs and folders of images (`.jpg`, `.png`, `.webp`, `.gif`, `.jfif`) and `.mp4` video pages.
 - Series details (summary, year, writer, artist, genres, reading direction) from `ComicInfo.xml`, editable in the app.
 - Search, tags and ready-made lists: Recently Updated, New Releases, Top Rated, Unread, Random, plus your Favorites, To Read queue, History and Bookmarks.
 - Ratings out of 10 and read marks for every chapter.
@@ -47,7 +47,7 @@ It's light enough for a Raspberry Pi: it has been run with over 1,000 titles and
 **Sharing and managing**
 - Multiple accounts with owner, admin, moderator and reader roles. New sign-ups can wait for approval.
 - Readers can suggest corrections to series details; admins approve them, and the changes are written back into the files.
-- Owner tools in Settings: scan for new manga, move a library or a single series to another folder, pack loose images into `.cbz` files ("crunch") and back, rename the site, and install server updates with automatic rollback.
+- Owner tools in Settings: scan for new manga (by hand or on a schedule), move a library or a single series to another folder, pack loose images into `.cbz` files ("crunch") and back, rename the site, and install server updates with automatic rollback.
 - Light and dark themes, accent colors and illustrated backgrounds.
 
 **Hosting**

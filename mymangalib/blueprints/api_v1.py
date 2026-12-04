@@ -16,7 +16,7 @@ from ..auth import (API_V1_PREFIX, INVITE_MESSAGES, api_access, api_error, check
 from ..database import db
 from ..enum import Access
 from ..models import Manga, ContentTag, User
-from ..server import library, server_settings, tokens, thumbnails, jobs, repack, updater, invites, languages
+from ..server import library, server_settings, tokens, thumbnails, jobs, repack, updater, invites, languages, scan_schedule
 from ..server import metadata as series_metadata
 from ..server import feedback, logbuffer
 from . import manga as manga_views
@@ -34,7 +34,10 @@ bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
 # 7: the search language (tag:a|b, nsfw:, language:, is:, -), languages in /server/info, language
 #    limited to the fixed codes.
 # 8: feedback (/feedback, /admin/feedback), pending_feedback in /auth/me.
-API_VERSION = 8
+# 9: video pages (kind in chapter pages), the user's reading direction (reading_direction in /auth/me,
+#    PUT /auth/preferences), scheduled scans (scan_interval in /server/config, scan_schedule in /library and
+#    /manga/<id>, PUT /manga/<id>/scan-schedule), crunch_blocked in /manga/<id>.
+API_VERSION = 9
 IMAGE_MAX_AGE = 10*24*60*60
 MAX_BATCH_SIZE = 100
 DEFAULT_CORS_ORIGINS = [
@@ -359,8 +362,12 @@ def manga_info(manga_id: int):
         "repack": {
             "crunchable": len(repack.crunchable(manga)),
             "unpackable": len(repack.unpackable(manga)),
+            # Why the folder chapters can't be crunched (the series has video pages), or None
+            "crunch_blocked": repack.crunch_blocked(manga),
             "job": jobs.active_for(manga.id),
         } if Access.fromString(g.user.role) == Access.OWNER else None,
+        # Owner: this series' own scan schedule (minutes, None = only the library's) and its last check
+        "scan_schedule": scan_schedule.series_json(manga) if Access.fromString(g.user.role) == Access.OWNER else None,
         "my_suggestion": suggestion_or_none(g.user.id, manga.id),
         # Only the owner sees where files live on the server
         "path": manga.path if Access.fromString(g.user.role) == Access.OWNER else None,
@@ -411,17 +418,23 @@ def chapter_info(manga_id: int, chapter_number: int):
 
     chapter_numbers = [c.number for c in manga.chapters]
     index = chapter_numbers.index(chapter.number)
-    page_numbers = sorted(page.number for page in chapter.pages)
+    pages = sorted(chapter.pages, key=lambda page: page.number)
     return {
         "manga_id": manga.id,
         "manga_title": manga.title,
         "number": chapter.number,
         "title": chapter.title,
-        "page_count": len(page_numbers),
+        "page_count": len(pages),
         "previous_chapter": chapter_numbers[index - 1] if index > 0 else None,
         "next_chapter": chapter_numbers[index + 1] if index + 1 < len(chapter_numbers) else None,
+        # kind: "image" or "video" (an .mp4 page, served from the same URL)
         "pages": [
-            {"number": number, "image_url": page_image_url(manga.id, chapter.number, number, chapter.path)} for number in page_numbers
+            {
+                "number": page.number,
+                "image_url": page_image_url(manga.id, chapter.number, page.number, chapter.path),
+                "kind": "video" if page.is_video() else "image",
+            }
+            for page in pages
         ],
     }
 
@@ -493,14 +506,15 @@ def cover(manga_id: int):
     if manga_views.HIDE_MANGA or not manga.chapters:
         return manga_views.IMAGE_404()
 
-    first_chapter = manga.chapters[0].number
+    cover_page = thumbnails.cover_page(manga)  # The first image; a video can't be a cover
+    if cover_page is None:
+        return manga_views.IMAGE_404()
     if request.args.get("full") not in ("1", "true"):
-        cover_page = db.Page.fromChapter(manga.chapters[0], 1)
-        thumbnail = thumbnails.cover_thumbnail_path(manga, cover_page, thumbnail_cache_dir()) if cover_page else None
+        thumbnail = thumbnails.cover_thumbnail_path(manga, cover_page, thumbnail_cache_dir())
         if thumbnail is not None:
             return send_file(thumbnail, mimetype="image/jpeg", max_age=IMAGE_MAX_AGE)
 
-    return manga_views.image(manga_id=manga.id, chapter_number=first_chapter, page_number=1)
+    return manga_views.image(manga_id=manga.id, chapter_number=cover_page.chapter_number, page_number=cover_page.number)
 
 @bp.route("/manga/<int:manga_id>/chapters/<int:chapter_number>/pages/<int:page_number>/image")
 @api_access()

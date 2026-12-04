@@ -8,6 +8,7 @@ from ..database import db
 from ..auth import get_role_context
 from ..constants import VAR, HTML, ROUTE, ENDPOINT
 from ..queries import QUERY_FAVORITES, QUERY_HISTORY, QUERY_QUEUE
+from ..server import thumbnails
 
 from sqlalchemy import func, select, exc
 
@@ -177,6 +178,21 @@ def image(manga_id=None, page_number=None, chapter_number=1):
     
     # print(page)
     return FETCH_PAGE(page)
+
+@bp.route('/manga-cover/<int:manga_id>')
+@bp.route('/manga-cover/<int:manga_id>/<int:chapter_number>')
+def cover(manga_id: int, chapter_number: int | None = None):
+    """The first image of the series (or chapter). Page 1 can be a video, which an <img> can't show."""
+    manga: Manga | None = db.Manga.fromID(id=manga_id)
+    if manga is None:
+        return IMAGE_404()
+    chapter = None
+    if chapter_number is not None:
+        chapter = db.Chapter.fromManga(manga=manga, number=chapter_number)
+        if chapter is None:
+            return IMAGE_404()
+    page = thumbnails.cover_page(manga, chapter)
+    return FETCH_PAGE(page) if page is not None else IMAGE_404()
 
 def fetch_page(page: Page):
     if page.chapter.is_archive():

@@ -49,6 +49,7 @@ def create_app(config_file=None):
     # Older config files don't have these
     app.config.setdefault("AUTO_UPDATE", True)
     app.config.setdefault("UPDATE_CHECKS", True)  # The owner's switch in Settings (saved, see server_settings)
+    app.config.setdefault("SCAN_INTERVAL", 0)  # Minutes between scheduled library scans, 0 = off (scan_schedule)
     # Feedback screenshots are the only uploads: 3 images of up to 5 MB plus the report itself
     app.config.setdefault("MAX_CONTENT_LENGTH", 20 * 1024 * 1024)
     app.config.setdefault("MAX_FORM_MEMORY_SIZE", 1024 * 1024)  # The report's JSON, including the app's log
@@ -96,6 +97,7 @@ def create_app(config_file=None):
     app.register_blueprint(api_v1.bp)
 
     app.add_url_rule('/manga/manga-image', endpoint='manga_image')
+    app.add_url_rule('/manga/manga-cover', endpoint='manga_cover')
     app.add_url_rule('/manga', endpoint='manga')
     app.add_url_rule('/all', endpoint='manga.all')
     app.add_url_rule('/latest', endpoint='manga.latest')

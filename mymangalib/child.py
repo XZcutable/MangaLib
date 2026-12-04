@@ -15,10 +15,11 @@ def main():
 
     from waitress import create_server
     from . import create_app
-    from .server import updater
+    from .server import updater, scan_schedule
 
     app = create_app()
     updater.start_background(app)
+    scan_schedule.start_background(app)
 
     # Tells the supervisor to let go of the port, then takes it over
     ready_file = os.environ.get(READY_FILE)

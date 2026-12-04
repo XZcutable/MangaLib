@@ -33,8 +33,22 @@ def crunch_target(manga: Manga, chapter: Chapter) -> str:
         return os.path.join(folder, os.path.basename(folder) + ".cbz")
     return folder + ".cbz"
 
-def crunchable(manga: Manga) -> list[int]:
+# Why a series with videos isn't crunched: a .cbz can't be seeked into to play them, and other readers skip them
+VIDEO_REASON = "Has video pages, which stay as files"
+
+def folder_chapters(manga: Manga) -> list[int]:
     return [c.number for c in manga.chapters if c.archive_type is None]
+
+def crunchable(manga: Manga) -> list[int]:
+    """Image-folder chapters to pack. None at all when any page of the series is a video."""
+    numbers = folder_chapters(manga)
+    if numbers and scanner.has_videos(manga.id):
+        return []
+    return numbers
+
+def crunch_blocked(manga: Manga) -> Optional[str]:
+    """Why a series with folder chapters can't be crunched, or None."""
+    return VIDEO_REASON if folder_chapters(manga) and scanner.has_videos(manga.id) else None
 
 def unpackable(manga: Manga) -> list[int]:
     return [c.number for c in manga.chapters if c.archive_type in ARCHIVES]
@@ -332,6 +346,8 @@ def crunch_preview() -> dict:
     for manga in db.session.scalars(select(Manga).order_by(Manga.title)):
         numbers = crunchable(manga)
         if not numbers:
+            if blocked := crunch_blocked(manga):
+                skipped.append({"id": manga.id, "title": manga.title, "reason": blocked})
             continue
         problem = _series_problem(manga, numbers)
         if problem:

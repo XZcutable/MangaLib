@@ -8,6 +8,7 @@ import { api } from "../../lib/api"
 import { CrunchAll } from "./CrunchAll"
 import { FolderPicker } from "./FolderPicker"
 import { LeftoverFiles } from "./LeftoverFiles"
+import { NOT_RUNNING_NOTE, intervalOptions, scheduleSummary } from "../../lib/scanSchedule"
 import { SettingSwitch } from "./SettingSwitch"
 
 const scanSummary = ({ added, updated }) =>
@@ -27,13 +28,15 @@ export function LibrarySection() {
   const [crunchJob, setCrunchJob] = useState(null) // a "crunch all series" already running
   const [leftovers, setLeftovers] = useState(0) // old images a crunch couldn't delete
   const [crunches, setCrunches] = useState(0) // crunches finished here, to look for new leftovers
+  const [schedule, setSchedule] = useState(null) // how often every folder is scanned (API version 9)
   const features = useServerFeatures()
 
   const load = useCallback(() => {
     api
       .library()
-      .then(({ paths, crunch_job, leftover_files }) => {
+      .then(({ paths, crunch_job, leftover_files, scan_schedule }) => {
         setPaths(paths)
+        setSchedule(scan_schedule ?? null)
         setCrunchJob(crunch_job ?? null)
         setLeftovers(leftover_files ?? 0)
       })
@@ -46,6 +49,8 @@ export function LibrarySection() {
     setScanning(path ?? "all")
     try {
       toast.success(scanSummary(await api.scanLibrary(path)))
+      // Scanning every folder resets the schedule's clock
+      if (!path) api.library().then(({ scan_schedule }) => setSchedule(scan_schedule ?? null)).catch(() => {})
     } catch (error) {
       toast.error(error.message)
     } finally {
@@ -107,6 +112,18 @@ export function LibrarySection() {
       setConfig(updated)
       refreshServerInfo().catch(() => {})
       toast.success(`The site is now called ${updated.site_name}`)
+    } catch (error) {
+      toast.error(error.message)
+    }
+  }
+
+  const setScanInterval = async (minutes) => {
+    try {
+      const updated = await api.updateServerConfig({ scan_interval: minutes })
+      setConfig(updated)
+      const { scan_schedule } = await api.library()
+      setSchedule(scan_schedule ?? null)
+      toast.success(minutes ? "Scan schedule saved" : "Scheduled scans turned off")
     } catch (error) {
       toast.error(error.message)
     }
@@ -187,6 +204,35 @@ export function LibrarySection() {
             </li>
           ))}
         </ul>
+      )}
+
+      {features.scanSchedule && schedule && paths?.length > 0 && (
+        <div className="mt-6">
+          <h3 className={s.subheading}>Scan automatically</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="scan-interval" className={`text-sm ${s.text}`}>
+              Look for new series and chapters
+            </label>
+            <select
+              id="scan-interval"
+              className={`${s.input} w-auto`}
+              value={schedule.interval}
+              onChange={(event) => setScanInterval(Number(event.target.value))}
+            >
+              <option value={0}>Never (scan by hand)</option>
+              {intervalOptions(schedule.interval).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className={`text-xs mt-1 ${s.muted}`}>
+            {schedule.interval ? `${scheduleSummary(schedule)}. ` : ""}A series can also be checked more often
+            from its Manage panel.
+            {schedule.interval > 0 && !schedule.running && ` ${NOT_RUNNING_NOTE}`}
+          </p>
+        </div>
       )}
 
       {features.crunchAll && paths?.length > 0 && (

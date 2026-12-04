@@ -8,6 +8,7 @@ from typing import Optional, Annotated, List
 
 import os, re
 from .enum import Access
+from .helpers import is_video
 
 int_pk = Annotated[int, mapped_column(primary_key=True)]
 str_pk = Annotated[str, mapped_column(primary_key=True)]
@@ -53,6 +54,8 @@ class User(Model):
     must_change_username: Mapped[Optional[bool]] = mapped_column(default=False, nullable=True)
     # The user whose invite this account joined with. Not a foreign key: the inviter's account can be deleted.
     invited_by: Mapped[Optional[int]] = mapped_column(default=None, nullable=True)
+    # "ltr" or "rtl" for every series, on every device. None: never chosen, which reads left to right.
+    reading_direction: Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
 
     def __repr__(self):
         return f'<Name {self.username}>  ID {self.id} ({self.email}) Created "{self.date_created}" <approved: {self.approved}>'
@@ -72,6 +75,7 @@ class User(Model):
             "is_admin": role >= Access.ADMIN,
             "is_mod": role >= Access.MODERATOR,
             "must_change_username": bool(self.must_change_username),
+            "reading_direction": self.reading_direction,
         }
 
 # Settings changed from the web interface. They override config.toml, which only sets the starting values.
@@ -303,6 +307,11 @@ class Manga(Model):
     release_year:Mapped[Optional[int]] = mapped_column(default=None, nullable=True)
     # When chapters were last added. None for manga scanned before this was tracked, which use date_uploaded.
     last_updated:Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
+    # Minutes between scheduled checks of this series for new chapters, on top of the library's schedule.
+    # None: only the library's schedule (server/scan_schedule.py).
+    scan_interval:Mapped[Optional[int]] = mapped_column(default=None, nullable=True)
+    # When the schedule last checked this series on its own (ISO time)
+    last_scanned:Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
 
     new = False
     
@@ -368,6 +377,9 @@ class Page(Model):
 
     def __repr__(self):
         return f"<Page({self.number=}, {self.file_name=}, {self.manga_id=}, {self.chapter_number=})>"
+
+    def is_video(self) -> bool:
+        return is_video(self.file_name)
     
     def toJson(self):
         return {
@@ -375,6 +387,7 @@ class Page(Model):
             "file_name": self.file_name,
             "manga_id": self.manga_id,
             "chapter_number": self.chapter_number,
+            "is_video": self.is_video(),
 
             "manga": self.manga.id,
             "chapter": self.chapter.number,

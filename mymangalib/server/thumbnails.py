@@ -4,11 +4,25 @@ import os, zipfile
 from typing import Optional
 
 import pymupdf
+from sqlalchemy import select
 
-from ..models import Manga, Page
+from ..database import db
+from ..helpers import is_video
+from ..models import Chapter, Manga, Page
 
 THUMBNAIL_WIDTH = 360
 JPEG_QUALITY = 80
+
+def cover_page(manga: Manga, chapter: Optional[Chapter] = None) -> Optional[Page]:
+    """The first page that's an image: of `chapter`, or of the series (a chapter of only videos is skipped).
+    Videos can't be a cover."""
+    query = select(Page).where(Page.manga_id == manga.id)
+    if chapter is not None:
+        query = query.where(Page.chapter_number == chapter.number)
+    for page in db.session.scalars(query.order_by(Page.chapter_number, Page.number)):
+        if not is_video(page.file_name):
+            return page
+    return None
 
 def read_page_bytes(page: Page) -> Optional[bytes]:
     chapter = page.chapter

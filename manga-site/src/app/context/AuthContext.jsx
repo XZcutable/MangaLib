@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { api, ApiError, configure, normalizeServerUrl } from "../lib/api"
 import { getItem, setItem, isNative } from "../lib/storage"
+import { useDirectionSync } from "../lib/readingDirection"
 
 // The default site name (the <title> in index.html)
 const DEFAULT_SITE_NAME = "myMangaLib"
@@ -274,6 +275,9 @@ export function AuthProvider({ children }) {
       document.removeEventListener("visibilitychange", refresh)
     }
   }, [status, user?.is_admin, refreshUser])
+
+  // The reading direction is kept on the account; this device's copy follows it
+  useDirectionSync({ status, user, serverInfo, setUser })
 
   // The owner can rename the site in Settings. Until the server answers, the name the page was built with.
   const siteName = serverInfo?.site_name || DEFAULT_SITE_NAME

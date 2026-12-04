@@ -14,6 +14,7 @@ from ..database import db
 from ..enum import Access
 from ..models import ContentTag, Manga, MetadataSuggestion, User, UserChapterData, UserMangaData
 from ..server import scanner, library_paths, move, tokens, server_settings, jobs, repack, updater, disposal, invites
+from ..server import scan_schedule
 from ..server import metadata as series_metadata
 from ..server import feedback
 from .api import valid_tag_pattern
@@ -61,6 +62,19 @@ def change_username():
         return api_error(409, "username_taken", error)
     if error is not None:
         return api_error(400, "bad_username", error)
+    return {"user": account_json(g.user)}
+
+@bp.route("/auth/preferences", methods=["PUT"])
+@api_access()
+def update_preferences():
+    """{"reading_direction": "ltr" | "rtl"}: the user's choices that follow them to every device."""
+    body = json_body()
+    if "reading_direction" in body:
+        direction = body["reading_direction"]
+        if direction not in ("ltr", "rtl"):
+            return api_error(400, "bad_request", "reading_direction must be ltr or rtl")
+        g.user.reading_direction = direction
+    db.session.commit()
     return {"user": account_json(g.user)}
 
 # --- Users (admin) ---
@@ -326,6 +340,20 @@ def rescan_manga(manga_id: int):
     db.session.commit()
     return {"success": True, "total_chapters": len(manga.chapters)}
 
+@bp.route("/manga/<int:manga_id>/scan-schedule", methods=["PUT"])
+@api_access(Access.OWNER)
+def set_scan_schedule(manga_id: int):
+    """{"interval": minutes}: also checks this series for new chapters that often. null (or 0) leaves it to the
+    library's schedule."""
+    manga = get_manga_or_404(manga_id)
+    body = json_body()
+    if "interval" not in body:
+        return api_error(400, "bad_request", "interval is required (minutes, or null)")
+    error = scan_schedule.set_series_interval(manga, body["interval"])
+    if error:
+        return api_error(400, "bad_request", error)
+    return {"scan_schedule": scan_schedule.series_json(manga)}
+
 # --- Crunching and unpacking (owner) ---
 
 def series_busy(manga_id: int):
@@ -386,8 +414,9 @@ def move_manga(manga_id: int):
 def library():
     # crunch_job: a running "crunch all series", so Settings can show its progress after a reload
     # leftover_files: old images a crunch couldn't delete (GET /library/leftovers lists them)
+    # scan_schedule: how often every folder is scanned, and when it last and next is
     return {"paths": sorted(library_paths.get_paths()), "crunch_job": jobs.library_job(),
-            "leftover_files": disposal.count()}
+            "leftover_files": disposal.count(), "scan_schedule": scan_schedule.library_json()}
 
 @bp.route("/library/leftovers")
 @api_access(Access.OWNER)
@@ -501,7 +530,11 @@ def scan():
         if path not in paths:
             return api_error(404, "not_found", "That folder isn't in the library")
         paths = [path]
-    return scanner.scan_library(paths)
+    started = scan_schedule.now()
+    result = scanner.scan_library(paths)
+    if path is None and paths:
+        scan_schedule.mark_library_scanned(started)  # The next scheduled scan counts from this one
+    return result
 
 # --- Server settings (owner) ---
 
@@ -513,8 +546,8 @@ def get_config():
 @bp.route("/server/config", methods=["PUT"])
 @api_access(Access.OWNER)
 def update_config():
-    """Any of allow_new_users, auto_approve_new_users, hide_manga, hide_titles (true/false) and site_name
-    (text; empty goes back to config.toml). Saved, so they survive restarts."""
+    """Any of allow_new_users, auto_approve_new_users, hide_manga, hide_titles (true/false), site_name
+    (text; empty goes back to config.toml) and scan_interval (minutes, 0 = off). Saved, so they survive restarts."""
     body = json_body()
     for key, name in server_settings.EDITABLE_TEXT.items():
         value = body.get(name)
@@ -522,6 +555,11 @@ def update_config():
             return api_error(400, "bad_request", f"{name} must be text")
         if isinstance(value, str):
             error = server_settings.set_text(key, value)
+            if error is not None:
+                return api_error(400, "bad_request", error)
+    for key, name in server_settings.EDITABLE_NUMBER.items():
+        if name in body:
+            error = server_settings.set_number(key, body[name])
             if error is not None:
                 return api_error(400, "bad_request", error)
     if optional_bool(body, "auto_update") and server_settings.auto_update_locked():

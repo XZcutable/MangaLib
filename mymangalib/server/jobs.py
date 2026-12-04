@@ -93,9 +93,18 @@ def any_active() -> bool:
     return any(_jobs[job_id]["status"] in ("queued", "running") for job_id in _order)
 
 def library_job() -> Optional[dict]:
-    """A queued or running job for the whole library (no single manga), such as crunching every series."""
+    """A queued or running job that changes files across the library (no single manga), such as crunching every
+    series. A scheduled scan only adds chapters, so it doesn't count."""
     for job_id in reversed(_order):
         job = _jobs[job_id]
-        if job["manga_id"] is None and job["status"] in ("queued", "running"):
+        if job["manga_id"] is None and job["kind"] != "scan" and job["status"] in ("queued", "running"):
+            return job
+    return None
+
+def active_of_kind(kind: str) -> Optional[dict]:
+    """A queued or running job of this kind."""
+    for job_id in reversed(_order):
+        job = _jobs[job_id]
+        if job["kind"] == kind and job["status"] in ("queued", "running"):
             return job
     return None

@@ -92,6 +92,8 @@ function mouseUp(event) {
             } else if(mouse_data.side === "right") {
                 nextPage();
             }
+        } else {
+            toggleVideoSound();
         }
     }
 }
@@ -216,6 +218,23 @@ function prevPage() {
     }
 }
 
+// Video pages start muted (browsers only autoplay muted videos); the middle of the page turns the sound on or off
+function toggleVideoSound() {
+    let page = document.getElementById(page_id);
+    if(page instanceof HTMLVideoElement) {
+        page.muted = !page.muted;
+        page.play().catch(() => {});
+    }
+}
+
+// Width and height of the page, for an image or a video
+function pageSize(page) {
+    if(page instanceof HTMLVideoElement) {
+        return [page.videoWidth, page.videoHeight];
+    }
+    return [page.naturalWidth, page.naturalHeight];
+}
+
 function hideImage(hide=true) {
     let page = document.getElementById(page_id);
     if(hide) {
@@ -232,9 +251,17 @@ function adjustPageToFit() {
     let page = document.getElementById(page_id);
     let zone = document.getElementById(zone_id);
     let content = document.getElementById(content_id);
-    let aspect = page.naturalHeight / page.naturalWidth;
+    let [naturalWidth, naturalHeight] = pageSize(page);
+    if (!naturalWidth) {
+        // A video whose size isn't known yet: fit it once it is
+        if (page instanceof HTMLVideoElement) {
+            page.addEventListener("loadedmetadata", adjustPageToFit, { once: true });
+        }
+        return;
+    }
+    let aspect = naturalHeight / naturalWidth;
 
-    if (page.naturalWidth > page.naturalHeight) {
+    if (naturalWidth > naturalHeight) {
         zone.classList.remove("fill-height");
         content.classList.remove("fill-height");
         // Was casuing an issue with big images, not sure if needed
@@ -244,12 +271,12 @@ function adjustPageToFit() {
     if (aspect >= 2.5) {
         zone.classList.remove("fill-height");
         content.classList.remove("fill-height");
-    } else if(page.naturalHeight >= window.innerHeight) {
+    } else if(naturalHeight >= window.innerHeight) {
         // content.classList.remove("center-image")
         zone.classList.add("fill-height")
     }
     
-    if(page.naturalHeight < window.innerHeight) {
+    if(naturalHeight < window.innerHeight) {
         zone.classList.add("fill-height");
         content.classList.add("fill-height");
     }

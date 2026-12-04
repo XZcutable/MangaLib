@@ -113,7 +113,7 @@ function createMangaGridItem(manga_id, title) {
     <div class="manga-card w3-card w3-round-large">
         <a href="${MANGA_RESUME_URL}/${manga_id}">
             <div class="manga-card-thumbnail w3-hover-opacity">
-                <img src="${IMAGE_URL}/${manga_id}/1" alt="Thumbnail" class="w3-round-large no-hover">
+                <img src="${COVER_URL}/${manga_id}" alt="Thumbnail" class="w3-round-large no-hover">
             </div>
         </a>
         <a href="${MANGA_URL}/${manga_id}">
@@ -133,7 +133,7 @@ function createChapterGridItem(manga_id, chapter_number, title) {
     <div class="manga-card w3-card w3-round-large">
         <a href="${MANGA_URL}/${manga_id}/${chapter_number}/1">
             <div class="manga-card-thumbnail w3-hover-opacity">
-                <img src="${IMAGE_URL}/${manga_id}/${chapter_number}/1" alt="Thumbnail" class="w3-round-large no-hover">
+                <img src="${COVER_URL}/${manga_id}/${chapter_number}" alt="Thumbnail" class="w3-round-large no-hover">
             </div>
         </a>
         <a href="${MANGA_URL}/${manga_id}/${chapter_number}/1">

@@ -27,6 +27,12 @@ EDITABLE_TEXT = {
     "PUBLIC_URL": "public_url",
 }
 
+# Whole-number settings, the same way
+EDITABLE_NUMBER = {
+    # Minutes between scheduled scans of every library folder; 0 is off (server/scan_schedule.py)
+    "SCAN_INTERVAL": "scan_interval",
+}
+
 DEFAULT_SITE_NAME = "myMangaLib"
 SITE_NAME_MAX_LENGTH = 40
 PUBLIC_URL_MAX_LENGTH = 200
@@ -39,9 +45,15 @@ def load(app: Flask):
     for key in EDITABLE_TEXT:
         _config_values[key] = app.config.get(key)
     with app.app_context():
-        rows = db.session.query(ServerSetting).filter(ServerSetting.key.in_([*EDITABLE, *EDITABLE_TEXT])).all()
+        rows = db.session.query(ServerSetting).filter(
+            ServerSetting.key.in_([*EDITABLE, *EDITABLE_TEXT, *EDITABLE_NUMBER])).all()
         for row in rows:
-            app.config[row.key] = row.value if row.key in EDITABLE_TEXT else row.value == "true"
+            if row.key in EDITABLE_TEXT:
+                app.config[row.key] = row.value
+            elif row.key in EDITABLE_NUMBER:
+                app.config[row.key] = int(row.value) if row.value.lstrip("-").isdigit() else 0
+            else:
+                app.config[row.key] = row.value == "true"
 
 def get(key: str) -> bool:
     return bool(current_app.config.get(key, False))
@@ -107,6 +119,26 @@ def set_text(key: str, value: str) -> str | None:
         current_app.config[key] = value
     return None
 
+def number(key: str) -> int:
+    """A whole-number setting; anything unreadable in the config counts as 0."""
+    try:
+        return max(0, int(current_app.config.get(key) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+def set_number(key: str, value: int) -> str | None:
+    """Saves a whole-number setting. Returns an error message, or None."""
+    if key not in EDITABLE_NUMBER:
+        raise KeyError(key)
+    if key == "SCAN_INTERVAL":
+        from . import scan_schedule
+        error = scan_schedule.interval_problem(value)
+        if error:
+            return error
+    _save(key, str(value))
+    current_app.config[key] = value
+    return None
+
 def _save(key: str, text: str):
     row = db.session.get(ServerSetting, key)
     if row is None:
@@ -123,7 +155,8 @@ def auto_update_enabled() -> bool:
     return not auto_update_locked() and bool(current_app.config.get("UPDATE_CHECKS", True))
 
 def as_json() -> dict:
-    data = {**{name: get(key) for key, name in EDITABLE.items()}, "site_name": site_name(), "public_url": public_url()}
+    data = {**{name: get(key) for key, name in EDITABLE.items()}, "site_name": site_name(), "public_url": public_url(),
+            **{name: number(key) for key, name in EDITABLE_NUMBER.items()}}
     data["auto_update"] = auto_update_enabled()
     data["auto_update_locked"] = auto_update_locked()
     return data

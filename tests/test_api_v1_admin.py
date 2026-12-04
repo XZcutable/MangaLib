@@ -190,6 +190,7 @@ def test_server_config_toggles(client, auth):
     assert client.put("/api/v1/server/config", headers=auth, json={"hide_titles": True}).get_json() == {
         "allow_new_users": False, "auto_approve_new_users": False, "hide_manga": False, "hide_titles": True,
         "site_name": "myMangaLib", "public_url": "", "auto_update": True, "auto_update_locked": False,
+        "scan_interval": 0,
     }
     assert client.get("/api/v1/server/info").get_json()["hide_titles"] is True
     client.put("/api/v1/server/config", headers=auth, json={"hide_titles": False})
@@ -269,3 +270,11 @@ def test_classic_ui_switch_is_saved_too(app, client, auth, tmp_path):
     client.post("/api/settings/config", data={"hide-titles": "true"})
     assert client.get("/api/v1/server/config", headers=auth).get_json()["hide_titles"] is True
     client.put("/api/v1/server/config", headers=auth, json={"hide_titles": False})
+
+def test_reading_direction_preference(client, auth):
+    assert client.get("/api/v1/auth/me", headers=auth).get_json()["user"]["reading_direction"] is None
+    response = client.put("/api/v1/auth/preferences", headers=auth, json={"reading_direction": "rtl"})
+    assert response.get_json()["user"]["reading_direction"] == "rtl"
+    assert client.get("/api/v1/auth/me", headers=auth).get_json()["user"]["reading_direction"] == "rtl"
+    assert client.put("/api/v1/auth/preferences", headers=auth, json={"reading_direction": "up"}).status_code == 400
+    assert client.put("/api/v1/auth/preferences", json={"reading_direction": "ltr"}).status_code == 401

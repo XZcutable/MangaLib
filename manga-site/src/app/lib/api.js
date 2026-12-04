@@ -148,6 +148,8 @@ export const api = {
   changePassword: (current_password, new_password) =>
     request("/auth/password", { method: "PUT", body: { current_password, new_password } }),
   changeUsername: (username) => request("/auth/username", { method: "PUT", body: { username } }),
+  // { reading_direction: "ltr" | "rtl" } (API version 9)
+  setPreferences: (preferences) => request("/auth/preferences", { method: "PUT", body: preferences }),
 
   // Admin
   users: () => request("/admin/users"),
@@ -197,6 +199,8 @@ export const api = {
     request(`/library/paths${query({ path })}`, { method: "DELETE" }),
   browseFolders: (dir) => request(`/library/browse${query({ dir })}`),
   scanLibrary: (path) => request("/library/scan", { method: "POST", body: path ? { path } : {} }),
+  // Minutes between extra checks of one series for new chapters; null leaves it to the library's schedule
+  setScanSchedule: (id, interval) => request(`/manga/${id}/scan-schedule`, { method: "PUT", body: { interval } }),
   serverConfig: () => request("/server/config"),
   updateServerConfig: (changes) => request("/server/config", { method: "PUT", body: changes }),
   serverUpdate: () => request("/admin/server/update"),

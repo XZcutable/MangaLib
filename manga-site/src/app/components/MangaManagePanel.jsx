@@ -6,6 +6,7 @@ import { useStyles } from "../hooks/useStyles"
 import { api } from "../lib/api"
 import { useServerFeatures } from "../lib/features"
 import { waitForJob } from "../lib/metadata"
+import { NOT_RUNNING_NOTE, intervalOptions, scheduleSummary } from "../lib/scanSchedule"
 
 // Admin tools on the manga page: rename and tags. The owner also gets rescan, moving, converting and remove.
 export function MangaManagePanel({ manga, onChanged }) {
@@ -113,6 +114,14 @@ export function MangaManagePanel({ manga, onChanged }) {
       toast.error(error.message)
     }
   }
+
+  // This series' own scan schedule (owner, API version 9)
+  const schedule = manga.scan_schedule
+  const setScanInterval = (value) =>
+    run(
+      () => api.setScanSchedule(manga.id, value ? value : null),
+      value ? "This series will be checked on its own schedule" : "This series follows the library's schedule",
+    )
 
   const remove = () => {
     const message = `Remove "${manga.title}" from the library? Files on the server aren't deleted, so the next scan adds it back unless you move them.`
@@ -238,6 +247,31 @@ export function MangaManagePanel({ manga, onChanged }) {
               </div>
             )}
 
+            {features.scanSchedule && schedule && (
+              <div className="pt-2 space-y-2">
+                <h3 className={s.subheading}>Check for new chapters</h3>
+                <select
+                  className={`${s.input} w-auto`}
+                  value={schedule.interval ?? 0}
+                  disabled={busy}
+                  onChange={(event) => setScanInterval(Number(event.target.value))}
+                  aria-label="How often to check this series for new chapters"
+                >
+                  <option value={0}>With the library (Settings → Library)</option>
+                  {intervalOptions(schedule.interval).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <p className={`text-xs ${s.muted}`}>
+                  For an ongoing series: checks its folder for new chapters more often than the whole library.
+                  {schedule.interval ? ` ${scheduleSummary(schedule)}.` : ""}
+                  {schedule.interval > 0 && !schedule.running && ` ${NOT_RUNNING_NOTE}`}
+                </p>
+              </div>
+            )}
+
             {canMove && otherFolders.length > 0 && (
               <div className="pt-2 space-y-3">
                 <h3 className={s.subheading}>Move to another folder</h3>
@@ -268,13 +302,25 @@ export function MangaManagePanel({ manga, onChanged }) {
                   Crunch packs folders of page images into .cbz files. Unpack does the opposite. Reading
                   progress, scores and read marks carry over.
                 </p>
+                {manga.repack.crunch_blocked && (
+                  <p className={`text-sm ${s.muted}`}>
+                    This series can&apos;t be crunched: it has video pages, which stay as separate files so they
+                    can play.
+                  </p>
+                )}
                 {!job && (
                   <div className="flex flex-wrap gap-3">
                     <button
                       className={s.button}
                       disabled={busy || !manga.repack.crunchable}
                       onClick={() => convert("crunch")}
-                      title={manga.repack.crunchable ? undefined : "No image-folder chapters"}
+                      title={
+                        manga.repack.crunchable
+                          ? undefined
+                          : manga.repack.crunch_blocked
+                            ? "Series with video pages can't be crunched"
+                            : "No image-folder chapters"
+                      }
                     >
                       Crunch to .cbz{manga.repack.crunchable ? ` (${manga.repack.crunchable})` : ""}
                     </button>

@@ -73,6 +73,11 @@ LIBRARY_PATHS=[]
 # Done once at startup: the manga keep their reading progress. Settings > Library can do the same.
 LIBRARY_MOVES={}
 
+# Minutes between automatic scans of every library folder for new series and chapters; 0 is off. The owner
+# can change it in Settings > Library, and give a series its own schedule from its Manage panel.
+# Runs only under `mymangalib serve` (the Docker image uses it).
+SCAN_INTERVAL=0
+
 # Folder of the built new front end (manga-site/dist). When set, it's served at / and the
 # classic UI moves to /classic. Leave empty to keep the classic UI at /.
 FRONTEND_PATH=''
