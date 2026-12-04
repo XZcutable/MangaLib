@@ -7,6 +7,8 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+## 1.12.0 (2026-12-03)
+
 ### Home page
 
 - New order: **Your next read** first, then **Discover**, **Jump back in** (only when you have series in progress) and **Top rated** last.
