@@ -7,6 +7,10 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+### Fixes
+
+- Video pages now have a control bar that stays at the bottom of the screen, with play/pause, a seek bar with the time, and sound, in both single-page and vertical scroll. Before, the controls sat at the bottom of the video and were off screen when it was taller than the screen.
+
 ## 1.12.0 (2026-12-03)
 
 ### Home page

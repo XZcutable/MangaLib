@@ -8,7 +8,18 @@ const DEFAULT_ASPECT = 1.5
 // The page crossing the middle of the screen is the current one; it's reported with onPageChange.
 // Scrolling past the end of the chapter (through the "keep scrolling" area) opens the next one.
 export const VerticalReader = forwardRef(function VerticalReader(
-  { chapter, pageNumber, pageUrl, onPageChange, onFinished, onTap, nextChapterLabel, videoMuted, onVideoMutedChange },
+  {
+    chapter,
+    pageNumber,
+    pageUrl,
+    onPageChange,
+    onFinished,
+    onTap,
+    nextChapterLabel,
+    videoMuted,
+    onVideoMutedChange,
+    onCurrentVideo,
+  },
   ref,
 ) {
   const scrollRef = useRef(null)
@@ -46,6 +57,13 @@ export const VerticalReader = forwardRef(function VerticalReader(
     // Only when the chapter changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter.manga_id, chapter.number])
+
+  // The control bar follows the current page when it's a video
+  useEffect(() => {
+    const page = chapter.pages.find((item) => item.number === pageNumber)
+    onCurrentVideo?.(isVideoPage(page) ? (pageRefs.current.get(pageNumber) ?? null) : null)
+  }, [chapter, pageNumber, onCurrentVideo])
+  useEffect(() => () => onCurrentVideo?.(null), [onCurrentVideo])
 
   // Track the page crossing the middle of the screen
   useEffect(() => {
@@ -98,8 +116,8 @@ export const VerticalReader = forwardRef(function VerticalReader(
           const placeholder = aspect ? undefined : { aspectRatio: `1 / ${typicalAspect}`, background: "#111" }
           if (isVideoPage(page))
             return (
-              // Video pages play while on screen and have their own controls; tapping them doesn't
-              // show or hide the reader's bars
+              // Video pages play while on screen; the reader's control bar (VideoControls) plays, seeks
+              // and unmutes the current one
               <PageVideo
                 key={page.number}
                 ref={setRef}
@@ -107,8 +125,6 @@ export const VerticalReader = forwardRef(function VerticalReader(
                 src={pageUrl(page)}
                 muted={videoMuted}
                 onMutedChange={onVideoMutedChange}
-                controls
-                onClick={(event) => event.stopPropagation()}
                 onSize={({ width, height }) => setAspects((previous) => ({ ...previous, [page.number]: height / width }))}
                 aria-label={`Page ${page.number} (video)`}
                 className="block w-full h-auto"

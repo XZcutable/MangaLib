@@ -9,19 +9,16 @@ import {
   Maximize2,
   MoveLeft,
   MoveRight,
-  Pause,
   Pin,
   PinOff,
-  Play,
   ScrollText,
-  Volume2,
-  VolumeX,
 } from "lucide-react"
 import { api, imageUrl } from "../lib/api"
 import { getLocal, setLocal } from "../lib/storage"
 import { keepScreenOn } from "../lib/native"
 import { VerticalReader } from "../components/VerticalReader"
 import { PageVideo, isVideoPage } from "../components/PageVideo"
+import { VideoControls } from "../components/VideoControls"
 import { useReadingDirection } from "../hooks/useReadingDirection"
 import { useAuth } from "../context/AuthContext"
 import { useServerFeatures } from "../lib/features"
@@ -112,8 +109,9 @@ export function Reader() {
   const [hint, setHint] = useState(null) // { mode, direction } from the server; only the mode is used
   // Video pages start muted (browsers only autoplay muted videos); turning the sound on lasts while reading
   const [videoMuted, setVideoMuted] = useState(true)
-  const [videoPlaying, setVideoPlaying] = useState(false)
-  const videoRef = useRef(null)
+  // The video page on screen, for the control bar: the paged reader's, or the current one in vertical scroll
+  const [pagedVideo, setPagedVideo] = useState(null)
+  const [stripVideo, setStripVideo] = useState(null)
   // Mode: "auto" uses the series' details, then the shape of its pages
   const [modeSetting, setModeSetting] = useState(() => {
     const saved = getLocal(`readerMode:${mangaId}`, "auto")
@@ -642,6 +640,7 @@ export function Reader() {
             pageUrl={pageSrc}
             videoMuted={videoMuted}
             onVideoMutedChange={setVideoMuted}
+            onCurrentVideo={setStripVideo}
             onPageChange={onStripPage}
             onFinished={chapter.next_chapter != null ? onStripFinished : null}
             nextChapterLabel={
@@ -682,11 +681,10 @@ export function Reader() {
           ) : page && !deciding && isVideoPage(page) ? (
             <PageVideo
               key={pageSrc(page)}
-              ref={videoRef}
+              ref={setPagedVideo}
               src={pageSrc(page)}
               muted={videoMuted}
               onMutedChange={setVideoMuted}
-              onPlayingChange={setVideoPlaying}
               onSize={(size) => setNatural({ url: pageSrc(page), ...size })}
               aria-label={`Page ${pageNumber} (video)`}
               className={pageClass}
@@ -713,33 +711,17 @@ export function Reader() {
           )}
         </div>
         {glow && <div key={glow.id} className={`edge-glow edge-glow-${glow.side}`} aria-hidden="true" />}
-        {!vertical && !error && isVideoPage(page) && (
-          // Outside the page area, so these don't count as taps that turn the page
-          <div
-            className="absolute left-1/2 -translate-x-1/2 z-[5] flex gap-2 transition-[bottom] duration-200"
-            style={{ bottom: controlsVisible && !pinned ? "calc(7.5rem + env(safe-area-inset-bottom))" : "1rem" }}
-          >
-            <button
-              onClick={() => {
-                const video = videoRef.current
-                if (video) video.paused ? video.play().catch(() => {}) : video.pause()
-              }}
-              className="p-3 rounded-full bg-black/60 hover:bg-black/80"
-              aria-label={videoPlaying ? "Pause video" : "Play video"}
-              title={videoPlaying ? "Pause" : "Play"}
-            >
-              {videoPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
-            </button>
-            <button
-              onClick={() => setVideoMuted((value) => !value)}
-              className="p-3 rounded-full bg-black/60 hover:bg-black/80"
-              aria-label={videoMuted ? "Turn sound on" : "Turn sound off"}
-              title={videoMuted ? "Sound on" : "Sound off"}
-            >
-              {videoMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-            </button>
-          </div>
-        )}
+        <VideoControls
+          video={error ? null : vertical ? stripVideo : onVideo ? pagedVideo : null}
+          muted={videoMuted}
+          onMutedChange={setVideoMuted}
+          // Above the floating bottom bar while it shows
+          style={{
+            bottom: controlsVisible && !pinned
+              ? "calc(7.5rem + env(safe-area-inset-bottom))"
+              : "calc(0.75rem + env(safe-area-inset-bottom))",
+          }}
+        />
         {!pinned && topBar}
         {!pinned && bottomBar}
       </div>
