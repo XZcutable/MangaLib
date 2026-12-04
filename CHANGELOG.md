@@ -7,6 +7,8 @@ section into the release notes on GitHub and starts a new empty one. Use `###` f
 
 ## Unreleased
 
+## 1.11.0 (2026-12-03)
+
 ### Reading
 
 - **Video pages.** `.mp4` files in a chapter folder now show up as pages and play in the reader, looping and muted at first. Buttons under the video play, pause and turn the sound on; in vertical scroll they have their own controls. They also work in downloaded chapters and in the classic reader.
